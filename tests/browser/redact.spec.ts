@@ -8,6 +8,7 @@ const errors = new WeakMap<Page, string[]>()
 // reports these harmless compatibility warnings on stderr during initialization.
 const modelWarning = /^Warning: Parameter not found: (language_model_ngram_on|segsearch_max_char_wh_ratio|language_model_ngram_space_delimited_language|language_model_use_sigmoidal_certainty|language_model_ngram_nonmatch_score|classify_integer_matcher_multiplier|assume_fixed_pitch_char_segment|allow_blob_division)$/
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('filefit.language.v1', 'zh-CN'))
   errors.set(page, [])
   page.on('pageerror', (error) => errors.get(page)!.push(error.message))
   page.on('console', (message) => {
@@ -295,6 +296,13 @@ test('real on-device OCR finds phone and email boxes; candidates can be disabled
   await expect(page.locator('.redact-region-list').getByRole('button', { name: /疑似手机号/ })).toHaveCount(1)
   await expect(page.locator('.redact-region-list').getByRole('button', { name: /疑似邮箱/ })).toHaveCount(1)
   await expect(page.locator('.redact-region-list li')).toHaveCount(2)
+  // Translate an already-completed real OCR result and its candidate labels.
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.getByText(/Detection complete\. Possible phone numbers or emails: 2/)).toBeVisible()
+  await expect(page.locator('.redact-region-list').getByRole('button', { name: /Possible phone number/ })).toHaveCount(1)
+  await expect(page.locator('.redact-region-list').getByRole('button', { name: /Possible email/ })).toHaveCount(1)
+  await page.getByRole('button', { name: '中文', exact: true }).click()
+  await expect(page.getByText(/识别完成，发现 2 处/)).toBeVisible()
   const geometry = await page.locator('.redact-box').evaluateAll((elements) => elements.map((element) => {
     const value = element as HTMLElement
     return { x: parseFloat(value.style.left) / 100 * 1100, y: parseFloat(value.style.top) / 100 * 360, width: parseFloat(value.style.width) / 100 * 1100, height: parseFloat(value.style.height) / 100 * 360 }

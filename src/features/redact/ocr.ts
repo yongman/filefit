@@ -1,3 +1,4 @@
+import { UserError } from '../../i18n/messages'
 import { canvasBlob, context2d } from '../../lib/image'
 import { clipRect } from './model'
 import type { Candidate } from './matchers'
@@ -23,7 +24,7 @@ export async function recognizeLocal(source: HTMLCanvasElement, signal: AbortSig
     // it cancels initialization, stalled model loads, and recognition alike.
     const worker = new Worker(new URL('./ocr.worker.ts', import.meta.url), { type: 'module' })
     const cleanup = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); worker.terminate() }
-    const fail = () => { cleanup(); reject(new Error('本地识别暂不可用（离线、模型加载失败或超时）。请继续手动遮挡。')) }
+    const fail = () => { cleanup(); reject(new UserError('本地识别暂不可用（离线、模型加载失败或超时）。请继续手动遮挡。')) }
     const abort = () => { cleanup(); reject(new DOMException('Cancelled', 'AbortError')) }
     const timer = setTimeout(fail, 90_000)
     worker.onerror = (event) => { event.preventDefault(); fail() }

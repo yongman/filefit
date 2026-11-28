@@ -6,6 +6,7 @@ import { exifSegment, orientationLayouts } from '../fixtures'
 
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('filefit.language.v1', 'zh-CN'))
   errors.set(page, [])
   page.on('pageerror', (error) => errors.get(page)!.push(error.message))
   page.on('console', (message) => { if (message.type() === 'error') errors.get(page)!.push(message.text()) })

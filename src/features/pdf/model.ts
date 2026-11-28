@@ -1,3 +1,4 @@
+import { UserError } from '../../i18n/messages'
 import { orientedSize, orientationTransform } from '../../lib/exif'
 
 export type QuarterTurn = 0 | 1 | 2 | 3
@@ -62,7 +63,7 @@ export function photoGeometry(photo: PhotoEdit, maxEdge?: number) {
   if (![photo.width, photo.height, width, height].every((v) => Number.isSafeInteger(v) && v > 0) ||
     !Object.values(photo.crop).every((v) => Number.isSafeInteger(v) && v >= 0) ||
     (maxEdge !== undefined && (!Number.isSafeInteger(maxEdge) || maxEdge < 1))) {
-    throw new Error('裁边或图片尺寸无效，请重置裁边后再试。')
+    throw new UserError('裁边或图片尺寸无效，请重置裁边后再试。')
   }
   const scale = maxEdge === undefined ? 1 : Math.min(1, maxEdge / Math.max(width, height))
   const outputWidth = Math.max(1, Math.round(width * scale))

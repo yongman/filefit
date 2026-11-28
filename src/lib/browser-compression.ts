@@ -1,3 +1,4 @@
+import { UserError } from '../i18n/messages'
 import { canvasBlob, context2d } from './image'
 import type { LocalImage } from './image'
 import type { ImageFormat } from './files'
@@ -44,12 +45,12 @@ export async function compressLocalImage(
         }
         pngWorker.onmessage = (event: MessageEvent<{ buffer?: ArrayBuffer; error?: string }>) => {
           cleanup()
-          if (event.data.error) reject(new Error(event.data.error))
+          if (event.data.error) reject(new UserError('PNG 优化失败，请尝试 JPG 或使用更小的图片。'))
           else resolve(event.data.buffer)
         }
         pngWorker.onerror = () => {
           cleanup()
-          reject(new Error('PNG 优化模块无法加载，请刷新页面或改用 JPG。'))
+          reject(new UserError('PNG 优化模块无法加载，请刷新页面或改用 JPG。'))
         }
         signal.addEventListener('abort', abort, { once: true })
         pngWorker.postMessage({ pixels: pixels.buffer, width: size.width, height: size.height, target }, [pixels.buffer])

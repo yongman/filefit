@@ -1,3 +1,4 @@
+import { UserError } from '../i18n/messages'
 import { detectImageType, containsTransparency } from './files'
 import type { ImageFormat } from './files'
 import { neutralizeOrientation, orientedSize, orientationTransform, readOrientation } from './exif'
@@ -17,7 +18,7 @@ export interface LocalImage {
 export function canvasBlob(canvas: HTMLCanvasElement, format: ImageFormat, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (!blob || blob.size === 0 || blob.type !== format) reject(new Error('浏览器未能编码图片，请尝试更小的图片或另一种输出格式。'))
+      if (!blob || blob.size === 0 || blob.type !== format) reject(new UserError('浏览器未能编码图片，请尝试更小的图片或另一种输出格式。'))
       else resolve(blob)
     }, format, quality)
   })
@@ -25,7 +26,7 @@ export function canvasBlob(canvas: HTMLCanvasElement, format: ImageFormat, quali
 
 export function context2d(canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) throw new Error('浏览器无法分配图片画布，请关闭其他页面后重试。')
+  if (!context) throw new UserError('浏览器无法分配图片画布，请关闭其他页面后重试。')
   return context
 }
 
@@ -48,8 +49,8 @@ async function decode(blob: Blob): Promise<{ source: CanvasImageSource; width: n
 }
 
 export async function loadLocalImage(file: File): Promise<LocalImage> {
-  if (file.size === 0) throw new Error('这个文件是空的，请重新选择图片。')
-  if (file.size > 100 * MB) throw new Error('这张图片超过 100 MB，请选择更小的文件。')
+  if (file.size === 0) throw new UserError('这个文件是空的，请重新选择图片。')
+  if (file.size > 100 * MB) throw new UserError('这张图片超过 100 MB，请选择更小的文件。')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const format = detectImageType(bytes)
   const orientation = format === 'image/jpeg' ? readOrientation(bytes) : 1
@@ -57,12 +58,12 @@ export async function loadLocalImage(file: File): Promise<LocalImage> {
   try {
     image = await decode(new Blob([format === 'image/jpeg' ? neutralizeOrientation(bytes) : bytes], { type: format }))
   } catch {
-    throw new Error('图片已损坏或无法解码，请重新导出为 JPG / PNG 后再试。')
+    throw new UserError('图片已损坏或无法解码，请重新导出为 JPG / PNG 后再试。')
   }
   const canvas = document.createElement('canvas')
   try {
     if (image.width * image.height > 64_000_000 || Math.max(image.width, image.height) > 16384) {
-      throw new Error('图片像素过大（最多 6400 万像素，单边 16384），请先用设备相册缩小后重试。')
+      throw new UserError('图片像素过大（最多 6400 万像素，单边 16384），请先用设备相册缩小后重试。')
     }
     const size = orientedSize(image.width, image.height, orientation)
     Object.assign(canvas, size)

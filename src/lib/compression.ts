@@ -1,12 +1,14 @@
+import { message, UserError } from '../i18n/messages'
 import { withinLimit } from './bytes'
 import type { ImageFormat } from './files'
+import type { Message } from '../i18n/messages'
 
 export interface Dimensions { width: number; height: number }
 export interface EncodedImage extends Dimensions { blob: Blob; quality?: number }
 export type EncodeImage = (size: Dimensions, quality?: number) => Promise<Blob>
 export type CompressionResult =
   | { status: 'success'; output: EncodedImage; resized: boolean }
-  | { status: 'over-limit'; output: EncodedImage; suggestion?: EncodedImage; reason: string }
+  | { status: 'over-limit'; output: EncodedImage; suggestion?: EncodedImage; reason: Message }
 
 export const MIN_JPEG_QUALITY = 0.35
 const MAX_JPEG_QUALITY = 0.96
@@ -24,7 +26,7 @@ export async function searchJpeg(
     assertActive(signal)
     const blob = await encode(quality)
     assertActive(signal)
-    if (blob.size === 0 || blob.type !== 'image/jpeg') throw new Error('JPG 编码失败，请尝试其他图片。')
+    if (blob.size === 0 || blob.type !== 'image/jpeg') throw new UserError('JPG 编码失败，请尝试其他图片。')
     return { blob, quality }
   }
   const high = await sample(MAX_JPEG_QUALITY)
@@ -63,14 +65,14 @@ export async function planCompression(
   encode: EncodeImage,
   signal?: AbortSignal,
 ): Promise<CompressionResult> {
-  if (!Number.isSafeInteger(target) || target < 1) throw new Error('目标大小无效。')
+  if (!Number.isSafeInteger(target) || target < 1) throw new UserError('目标大小无效。')
   const atSize = async (size: Dimensions): Promise<EncodedImage> => {
     assertActive(signal)
     const result = format === 'image/jpeg'
       ? await searchJpeg((quality) => encode(size, quality), target, signal)
       : { blob: await encode(size) }
     assertActive(signal)
-    if (!result.blob.size || result.blob.type !== format) throw new Error('图片编码失败，请重试或更换格式。')
+    if (!result.blob.size || result.blob.type !== format) throw new UserError('图片编码失败，请重试或更换格式。')
     return { ...result, width: size.width, height: size.height }
   }
   const output = await atSize({ width: original.width, height: original.height })
@@ -85,11 +87,11 @@ export async function planCompression(
     }
     previous = candidate
   }
-  return { status: 'over-limit', output, reason: `${failureReason(format)} 即使缩至 1 × 1 像素，文件的基本编码开销仍超过上限。` }
+  return { status: 'over-limit', output, reason: message('{reason} 即使缩至 1 × 1 像素，文件的基本编码开销仍超过上限。', { reason: failureReason(format) }) }
 }
 
 function failureReason(format: ImageFormat) {
   return format === 'image/jpeg'
-    ? '保持原像素尺寸、且质量不低于 35% 时，无法达到这个上限。'
-    : '保留透明度、完成无损优化与颜色量化后，原像素尺寸仍无法达到这个上限。'
+    ? message('保持原像素尺寸、且质量不低于 35% 时，无法达到这个上限。')
+    : message('保留透明度、完成无损优化与颜色量化后，原像素尺寸仍无法达到这个上限。')
 }

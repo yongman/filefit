@@ -1,3 +1,6 @@
+import { errorMessage } from '../../i18n/messages'
+import type { Message } from '../../i18n/messages'
+import { useI18n } from '../../i18n/context'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { clipRect, moveRect, regionLabel, resizeRect } from './model'
@@ -16,19 +19,20 @@ export default function RedactCanvas({ source, regions, selected, drawing, style
   onChange: (regions: Region[]) => void
   onDrawn: () => void
 }) {
+  const { t, text } = useI18n()
   const preview = useRef<HTMLCanvasElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [zoomed, setZoomed] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Message | null>(null)
   useEffect(() => {
     const canvas = preview.current
     if (!canvas) return
     try {
       drawRedacted(canvas, source, regions, zoomed ? undefined : 1400)
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setError('')
-    } catch (error) { setError((error as Error).message) }
+      setError(null)
+    } catch (error) { setError(errorMessage(error)) }
     return () => { canvas.width = canvas.height = 0 }
   }, [source, regions, zoomed])
 
@@ -79,16 +83,16 @@ export default function RedactCanvas({ source, regions, selected, drawing, style
   }
 
   return <>
-    <div className="redact-preview-tools"><span>{drawing ? '在截图上拖动，框住敏感信息' : '拖动框和四角调整；空白处可滚动画布'}</span>
-      <button aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>{zoomed ? '适应窗口' : '1:1 查看'}</button></div>
+    <div className="redact-preview-tools"><span>{drawing ? t('在截图上拖动，框住敏感信息') : t('拖动框和四角调整；空白处可滚动画布')}</span>
+      <button aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>{zoomed ? t('适应窗口') : t('1:1 查看')}</button></div>
     <div className={`redact-viewport checkerboard ${zoomed ? 'actual-size' : ''}`}>
       <div ref={stage} className={`redact-stage ${drawing ? 'is-drawing' : ''}`} style={{ width: zoomed ? source.width : '100%', aspectRatio: `${source.width}/${source.height}` }}
-        role="group" aria-label="截图遮挡画布"
+        role="group" aria-label={t('截图遮挡画布')}
         onPointerDown={(event) => begin(event)} onPointerMove={update} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}>
-        <canvas ref={preview} role="img" aria-label={`遮挡预览，${source.width} × ${source.height} 像素`} />
+        <canvas ref={preview} role="img" aria-label={t('遮挡预览，{width} × {height} 像素', { width: source.width, height: source.height })} />
         {/* eslint-disable-next-line react-hooks/refs -- These pointer handlers read refs only when an event is dispatched. */}
         {regions.map((region, index) => <div key={region.id} className={`redact-box ${selected === region.id ? 'selected' : ''} ${region.enabled ? '' : 'inactive'}`}
-          role="button" tabIndex={0} aria-label={`选择区域 ${index + 1}：${regionLabel(region.kind)}`} aria-pressed={selected === region.id}
+          role="button" tabIndex={0} aria-label={t('选择区域 {index}：{kind}', { index: index + 1, kind: t(regionLabel(region.kind)) })} aria-pressed={selected === region.id}
           style={{ left: `${region.x / source.width * 100}%`, top: `${region.y / source.height * 100}%`, width: `${region.width / source.width * 100}%`, height: `${region.height / source.height * 100}%` }}
           onPointerDown={(event) => begin(event, region)}
           onKeyDown={(event) => {
@@ -107,6 +111,6 @@ export default function RedactCanvas({ source, regions, selected, drawing, style
         </div>)}
       </div>
     </div>
-    {error && <p className="field-error" role="alert">预览失败：{error}</p>}
+    {error && <p className="field-error" role="alert">{t('预览失败：{error}', { error: text(error) })}</p>}
   </>
 }

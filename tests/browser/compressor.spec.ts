@@ -5,6 +5,9 @@ import { exifSegment, orientationLayouts } from '../fixtures'
 
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
+  // Keep the detailed pixel/privacy regression suite in the supported Chinese UI.
+  // language.spec.ts exercises clean English visits and switching in both directions.
+  await page.addInitScript(() => localStorage.setItem('filefit.language.v1', 'zh-CN'))
   errors.set(page, [])
   page.on('pageerror', (error) => errors.get(page)!.push(error.message))
   page.on('console', (message) => { if (message.type() === 'error') errors.get(page)!.push(message.text()) })
