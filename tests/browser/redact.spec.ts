@@ -232,18 +232,33 @@ test('failed model loading degrades to manual editing and exporting; cancellatio
   await exportImage(page, testInfo)
 })
 
+test('unavailable lazy OCR code gives actionable guidance and keeps the manual workflow usable', async ({ page, context }, testInfo) => {
+  await context.route('**/assets/ocr-*.js', (route) => route.abort())
+  await page.goto('/filefit/privacy-redact/')
+  await importScreenshot(page, await screenshotFixture(page))
+  await page.getByRole('button', { name: '本地识别手机号 / 邮箱' }).click()
+  await expect(page.getByText('本地识别暂不可用（离线、模型加载失败或超时）。请继续手动遮挡。', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '添加遮挡框', exact: true }).click()
+  await setRect(page)
+  expect((await decode(page, (await exportImage(page, testInfo)).bytes)).pixel).toEqual([32, 41, 57, 255])
+})
+
 test('clipboard and dropped screenshots, invalid input recovery and mobile layouts work locally', async ({ page, context }, testInfo) => {
   const requests: string[] = []
   context.on('request', (request) => requests.push(request.url()))
   await page.setViewportSize({ width: 390, height: 844 })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:4173' })
   await page.goto('/filefit/privacy-redact/')
+  // goto completes before the lazy tool mounts. Wait for the usable tool,
+  // then exercise a real clipboard shortcut rather than racing a DOM event.
+  await expect(page.getByRole('heading', { name: '分享截图，先遮住隐私。', exact: true })).toBeVisible()
   const png = await screenshotFixture(page)
-  await page.evaluate((bytes) => {
-    const clipboardData = new DataTransfer()
-    clipboardData.items.add(new File([new Uint8Array(bytes)], 'clipboard-private.png', { type: 'image/png' }))
-    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+  await page.evaluate(async (bytes) => {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(bytes)], { type: 'image/png' }) })])
   }, Array.from(png))
+  await page.keyboard.press('Control+V')
   await expect(page.getByRole('button', { name: '生成已遮挡图片', exact: true })).toBeEnabled()
+  const clipboardName = await page.locator('.file-line span').first().textContent()
   await page.getByRole('button', { name: '添加遮挡框', exact: true }).click()
   await setRect(page)
   for (const [buffer, message] of [
@@ -252,7 +267,7 @@ test('clipboard and dropped screenshots, invalid input recovery and mobile layou
   ] as const) {
     await page.getByLabel('选择 JPG 或 PNG 截图').setInputFiles({ name: 'bad.jpg', mimeType: 'image/jpeg', buffer })
     await expect(page.getByRole('alert')).toContainText(message)
-    await expect(page.getByRole('alert')).toContainText('当前仍保留「clipboard-private.png」及其遮挡区域')
+    await expect(page.getByRole('alert')).toContainText(`当前仍保留「${clipboardName}」及其遮挡区域`)
     await expect(page.locator('.redact-box')).toHaveCount(1)
   }
   const transfer = await page.evaluateHandle((bytes) => {

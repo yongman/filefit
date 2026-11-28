@@ -102,8 +102,8 @@ export default function RedactPage() {
         Math.abs(region.width - candidate.width) < 5 && Math.abs(region.height - candidate.height) < 5))])
       invalidate()
       setOcrMessage(candidates.length ? `识别完成，发现 ${candidates.length} 处疑似手机号或邮箱。请逐一核对、微调或取消。` : '未发现疑似手机号或邮箱，这不代表没有敏感信息。请继续手动核对。')
-    } catch (error) {
-      if (!operation.signal.aborted) setOcrMessage((error as Error).message || '本地识别失败，请继续手动遮挡。')
+    } catch {
+      if (!operation.signal.aborted) setOcrMessage('本地识别暂不可用（离线、模型加载失败或超时）。请继续手动遮挡。')
     } finally {
       if (!operation.signal.aborted) { ocr.current = null; setRecognizing(false) }
     }
