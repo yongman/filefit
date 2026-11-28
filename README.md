@@ -74,7 +74,15 @@ Tests use a real native Canvas in Vitest for pixel coverage, clipping, pixelatio
 - `scripts/ocr-assets.mjs`: reproducible same-origin OCR asset preparation from locked npm dependencies.
 - `src/routes.ts`: base-aware route registry.
 
-Object URLs are revoked after use and on unmount; decoded bitmaps, temporary canvases, and Workers are released. Files and settings are not persisted. Static application code is fetched from the site; imported images, filenames, and pixel data are not sent over the network.
+Object URLs are revoked after use and on unmount; decoded bitmaps, temporary canvases, and Workers are released. Files and tool settings are not persisted. Only an explicitly selected interface language is saved locally. Static application code is fetched from the site; imported images, filenames, and pixel data are not sent over the network.
+
+## Interface languages
+
+All five entry routes default to English, including in a Chinese browser. The header's keyboard-accessible **English / 中文** buttons switch immediately to English or Simplified Chinese. An explicit selection is stored under `filefit.language.v1` in `localStorage`, so it survives navigation, refreshes, and subsequent visits. Invalid or unreadable preferences fall back to English. When storage is blocked or full, switching still works for the current page.
+
+`src/i18n/catalog.ts` is the shared typed catalog: original Simplified Chinese text is the message key, with a required English translation and named `{parameters}`. Use `useI18n().t(key, values)` for current UI text. Store `Message` descriptors for errors, progress, and results, then render them with `text(message)`; do not store already translated strings or add a language dependency to image/worker cleanup effects. `UserError` carries known validation messages; unexpected browser/library failures use a translated recovery message. Interface switching updates the document language, route title, metadata description, and accessibility labels without remounting tools or releasing their images, edits, previews, or generated downloads.
+
+The existing detailed browser regressions explicitly select Chinese and retain all pixel, EXIF, PDF, OCR, metadata, and network assertions. `tests/browser/language.spec.ts` adds clean English visits with Chinese browser preferences, every direct entry, both switch directions, persistence, invalid/blocked storage, translated dynamic states, and preservation of work during PDF/OCR operations. It checks widths of 1440, 390, and 320 CSS pixels and decoded exports. The automated browser target is Chromium; Firefox, WebKit/Safari, physical mobile devices, and assistive-technology sessions are not covered. The Browser plugin is unavailable in the development runtime; validation uses the repository's Playwright workflow.
 
 ## GitHub Pages and release
 

@@ -1,6 +1,6 @@
 # FileFit interface
 
-The primary surface is a compact, Chinese-language image tool. There is no separate marketing page. A quiet header links the three tool modules; two scenario links lead to the preset compressor routes. The main workspace places import and image inspection on the left and size, format, and export on the right.
+The primary surface is a compact image tool with English as the default interface and a persistent English / 中文 switch in the header. There is no separate marketing page. A quiet header links the three tool modules; two scenario links lead to the preset compressor routes. The main workspace places import and image inspection on the left and size, format, and export on the right.
 
 The visual specification uses a cool gray page (`#f6f7f9`), white workspace, dark slate text (`#202939`), blue actions (`#3157d5`), subtle borders (`#e7eaf0`), and muted green privacy/success feedback. Use system sans-serif fonts so no font requests leave the device. The desktop content width is 1120 px, with a 14 px workspace radius, 28 px internal padding, and a 1.65:1 column ratio. Mobile collapses to one column with import first.
 

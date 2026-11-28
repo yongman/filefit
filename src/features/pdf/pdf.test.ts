@@ -3,6 +3,7 @@ import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib'
 import { expect, it, vi } from 'vitest'
 import { KB } from '../../lib/bytes'
 import { assemblePdf, checkPdfSize } from './pdf'
+import { translate } from '../../i18n/messages'
 
 const jpeg = new Uint8Array(await readFile(new URL('../../../tests/fixtures/pdf-grid.jpg', import.meta.url)))
 const encode = async () => ({ bytes: jpeg, width: 3, height: 2 })
@@ -40,9 +41,14 @@ it('includes PDF overhead in size validation even when all JPEG bytes fit the ta
   expect(blob.size).toBeGreaterThan(jpeg.length * 2)
   const check = checkPdfSize(blob, jpeg.length * 2)
   expect(check.status).toBe('over-limit')
-  expect(check.message).toContain('降低图片质量')
-  expect(check.message).toContain('缩小像素尺寸')
-  expect(check.message).toContain('减少页数')
+  const chinese = translate('zh-CN', check.message.key, check.message.values)
+  const english = translate('en', check.message.key, check.message.values)
+  expect(chinese).toContain('降低图片质量')
+  expect(chinese).toContain('缩小像素尺寸')
+  expect(chinese).toContain('减少页数')
+  expect(english).toContain('Lower image quality')
+  expect(english).toContain('allow smaller dimensions')
+  expect(english).toContain('use fewer pages')
 })
 
 it('allows an unlimited PDF or an exact boundary but blocks even one excess byte', () => {

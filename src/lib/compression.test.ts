@@ -38,14 +38,14 @@ it('returns over-limit and a measured suggestion without silently replacing the 
   if (result.status !== 'over-limit') throw new Error('Expected proposal')
   expect(result.suggestion?.width).toBeLessThan(1000)
   expect(result.suggestion?.blob.size).toBeLessThanOrEqual(10000)
-  expect(result.reason).toContain('原像素尺寸')
+  expect(result.reason.key).toContain('原像素尺寸')
 })
 it('provides an actionable constraint reason even when 1x1 cannot fit', async () => {
   const result = await planCompression({ width: 4, height: 2 }, 'image/png', 1, async () => blob(70, 'image/png'))
   expect(result.status).toBe('over-limit')
   if (result.status !== 'over-limit') throw new Error('Expected failure')
   expect(result.suggestion).toBeUndefined()
-  expect(result.reason).toContain('1 × 1')
+  expect(result.reason.key).toContain('1 × 1')
 })
 it('never returns an oversized successful candidate for discontinuous encoders', async () => {
   const result = await searchJpeg(async (quality) => blob(quality > 0.5 ? 1001 : 1000), 1000)

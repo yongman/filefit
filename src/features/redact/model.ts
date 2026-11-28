@@ -40,4 +40,4 @@ export function resizeRect(rect: Rect, corner: string | undefined, start: Point,
   return clipRect({ x: left, y: top, width: right - left, height: bottom - top }, width, height)
 }
 
-export const regionLabel = (kind: Region['kind']) => ({ manual: '手动遮挡', phone: '疑似手机号', email: '疑似邮箱' })[kind]
+export const regionLabel = (kind: Region['kind']) => ({ manual: '手动遮挡', phone: '疑似手机号', email: '疑似邮箱' } as const)[kind]
