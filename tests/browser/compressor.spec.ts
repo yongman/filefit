@@ -95,7 +95,7 @@ test('direct static entries have correct defaults and tools explain availability
     ['compress-200kb/', '图片压到 200 KB。'],
     ['png-to-jpg/', 'PNG 转 JPG，轻松一点。'],
     ['images-to-pdf/', '把照片，整理成一份 PDF。'],
-    ['privacy-redact/', '隐私遮挡，即将上线'],
+    ['privacy-redact/', '分享截图，先遮住隐私。'],
   ]) {
     const response = await page.goto(`/filefit/${path}`)
     expect(response?.status()).toBe(200)
