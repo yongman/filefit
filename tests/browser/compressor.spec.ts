@@ -89,12 +89,12 @@ async function exportedImage(page: Page, testInfo: TestInfo) {
   return { ...image, bytes: bytes.length, name: download.suggestedFilename() }
 }
 
-test('direct static entries have correct defaults and future tools explain availability', async ({ page }) => {
+test('direct static entries have correct defaults and tools explain availability', async ({ page }) => {
   for (const [path, heading] of [
     ['', '让图片大小，刚刚好。'],
     ['compress-200kb/', '图片压到 200 KB。'],
     ['png-to-jpg/', 'PNG 转 JPG，轻松一点。'],
-    ['images-to-pdf/', '照片转 PDF，即将上线'],
+    ['images-to-pdf/', '把照片，整理成一份 PDF。'],
     ['privacy-redact/', '隐私遮挡，即将上线'],
   ]) {
     const response = await page.goto(`/filefit/${path}`)
