@@ -197,6 +197,31 @@ test('corrupt and unsupported files show clear errors and remain recoverable', a
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('failed replacements identify the retained image and keep it compressible', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/filefit/')
+  await importImage(page, await fixture(page, 'colors'), 'previous.jpg')
+  for (const [name, buffer, message] of [
+    ['invalid.jpg', Buffer.from('this is text'), '文件不是有效的 JPG 或 PNG'],
+    ['broken.jpg', Buffer.from([255, 216, 255, 0, 1]), '图片已损坏或无法解码'],
+  ] as const) {
+    await page.getByLabel('选择 JPG 或 PNG 图片').setInputFiles({ name, mimeType: 'image/jpeg', buffer })
+    await expect(page.getByRole('alert')).toContainText(message)
+    await expect(page.getByRole('alert')).toContainText('当前仍保留「previous.jpg」')
+    await expect(page.getByAltText('原图，600 × 400 像素')).toBeVisible()
+    await expect(page.getByRole('link', { name: '下载图片' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '压缩图片', exact: true })).toBeEnabled()
+    await page.screenshot({ path: testInfo.outputPath(`${name}-retained.png`), fullPage: true })
+    await page.getByRole('button', { name: '压缩图片', exact: true }).click()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByText('已达标，可以下载')).toBeVisible()
+    const output = await exportedImage(page, testInfo)
+    expect(output.name).toBe('previous-filefit.jpg')
+    expect([output.width, output.height]).toEqual([600, 400])
+    expect(output.bytes).toBeLessThanOrEqual(204800)
+  }
+})
+
 test('desktop and mobile render without overflow; processing emits no uploads or external requests', async ({ page }, testInfo) => {
   const requests: { url: string; method: string }[] = []
   page.on('request', (request) => requests.push({ url: request.url(), method: request.method() }))

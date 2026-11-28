@@ -54,7 +54,11 @@ Object URLs are revoked after use and on unmount; decoded bitmaps, temporary can
 
 `npm run build` sets Vite's base to `/filefit/` and creates a real `index.html` in each tool directory, plus `404.html` and `.nojekyll`. Known tool URLs support direct navigation and refresh; the hosting server may canonicalize a directory URL by appending `/`.
 
-The repository's Pages publishing source must be **GitHub Actions**. `.github/workflows/ci.yml` checks PRs and pushes to `main`, including Chromium browser tests. `.github/workflows/cd.yml` builds, validates, and deploys on pushes to `main`, `v*` tags, or manual dispatch.
+The repository's Pages publishing source must be **GitHub Actions**. `.github/workflows/ci.yml` checks PRs and pushes to `main`, including Chromium browser tests. `.github/workflows/cd.yml` builds, validates, and deploys on pushes to `main`, `v*.*.*` tags, or manual dispatch.
+
+Before pushing a `v*.*.*` release tag, check the `github-pages` environment's deployment policies.
+Keep selected branches and tags enabled, with both `main` (type: branch) and `v*.*.*` (type: tag).
+Confirm both rules are present so the release tag can deploy to Pages.
 
 For a release, the tag must exactly match `package.json`:
 
@@ -63,6 +67,6 @@ git tag -a v0.1.0 -m "Release v0.1.0"
 git push origin v0.1.0
 ```
 
-Tag deployments create a GitHub Release with `filefit-0.1.0-web.tar.gz` and `filefit-0.1.0-web.tar.gz.sha256`. The checksum includes the archive filename and can be verified using `sha256sum -c`. Re-running a release updates the two assets.
+Tag builds upload `filefit-0.1.0-web.tar.gz` and `filefit-0.1.0-web.tar.gz.sha256` as a workflow artifact. A separate release job downloads the archive, verifies its SHA-256 checksum, and creates or updates the GitHub Release. The checksum includes the archive filename and can also be verified using `sha256sum -c`. Re-running a release updates the two assets.
 
 The Pages environment must allow the desired branch/tag to deploy; any custom domain belongs in the repository's Pages settings. This feature PR supplies the workflows but does not publish a release tag.

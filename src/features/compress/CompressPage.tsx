@@ -59,7 +59,13 @@ export default function CompressPage({ mode = 'default' }: { mode?: keyof typeof
       currentImage.current = next
       setImage(next)
     } catch (error) {
-      if (generation.current === id) setError((error as Error).message)
+      if (generation.current === id) {
+        const message = (error as Error).message
+        const retained = currentImage.current
+        setError(retained
+          ? `${message} 当前仍保留「${retained.name}」，可以继续压缩并下载这张图片。`
+          : message)
+      }
     } finally {
       if (generation.current === id) setBusy(null)
       if (fileInput.current) fileInput.current.value = ''
