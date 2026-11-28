@@ -1,6 +1,6 @@
 # FileFit
 
-A browser-local tool for getting images under a submission size limit and organizing photos into a PDF. Processing runs entirely on the device: no account, backend, analytics, file upload, or remote image service.
+A browser-local tool for getting images under a submission size limit, organizing photos into a PDF, and redacting screenshot privacy. Processing runs entirely on the device: no account, backend, analytics, file upload, or remote image service.
 
 ## Development
 
@@ -19,7 +19,7 @@ npx playwright install chromium
 npm run test:browser          # Real encoders, downloads, pixels, routing, privacy
 ```
 
-The app uses Vite, React, TypeScript, plain CSS, Lucide icons, UPNG.js, and pdf-lib. No external fonts or CDN assets are needed. PNG optimization is split into a local Worker so it does not block the interface. The PDF tool and its styles load on their route; pdf-lib loads only when generating a PDF.
+The app uses Vite, React, TypeScript, plain CSS, Lucide icons, UPNG.js, pdf-lib, and Tesseract.js. No external fonts or CDN assets are needed. PNG optimization is split into a local Worker so it does not block the interface. The PDF and redaction tools load on their routes; pdf-lib loads only when generating a PDF, and OCR code/models only after the user requests recognition.
 
 ## Available tools
 
@@ -29,7 +29,7 @@ The app uses Vite, React, TypeScript, plain CSS, Lucide icons, UPNG.js, and pdf-
 | `/compress-200kb/` | Same tool with 200 KB and JPG preselected |
 | `/png-to-jpg/` | Same tool with JPG preselected and background-fill disclosure |
 | `/images-to-pdf/` | Multi-photo PDF with page sorting, rotation, cropping, quality and optional size limit |
-| `/privacy-redact/` | Clearly labeled placeholder for the next feature |
+| `/privacy-redact/` | Manual screenshot masking, optional on-device phone/email OCR, flattened PNG/JPG export |
 
 Input supports JPG and PNG by content signature, not filename. EXIF orientations 1–8 are explicitly normalized before preview and encoding. Inputs are limited to 100 MB, 64 million pixels, and 16384 pixels per side; unsupported, damaged, or oversized files receive an actionable error.
 
@@ -47,6 +47,20 @@ An optional total size cap offers 500 KB, 1 MB, 5 MB, and custom values up to 10
 
 Import and encoding run one page at a time. A document is limited to 50 pages and 64 million source pixels in total to bound memory use. Per-file import limits above also apply. Temporary canvases are released after encoding, source and preview canvases on removal/unmount, and download URLs on replacement/unmount. Generation is cancellable; cancelled results cannot replace a newer document.
 
+## Screenshot privacy redaction
+
+Paste a clipboard image with Ctrl+V / Cmd+V, drop a JPG/PNG, or use the file picker. Manual masking is available immediately without OCR, connectivity, or model initialization. Draw a rectangle, drag to move, resize with corner handles, or add a centered region and edit pixel coordinates. Arrow keys move a focused rectangle (Shift moves 10 px); Delete removes it. Each region can be enabled, disabled, styled, or deleted independently. Clear all regions or replace the screenshot to start again. Failed replacements preserve the previous screenshot and masks and identify the retained image.
+
+Solid opaque blocks are the default and recommended for sensitive text. Coarse pixelation is also available, but can retain recognizable shapes. The page always warns that automatic recognition may miss information and requires manual checking before export. Order numbers currently require manual marking; automatic rules are explicitly limited to likely phone numbers and email addresses.
+
+The optional recognition button starts a dedicated Worker with Tesseract.js 7, using English and Simplified Chinese models. The worker, all LSTM WASM variants, and both compressed models are copied from pinned npm packages to generated `public/ocr/` by `predev` / `prebuild` and deployed with the site (about 24 MB of static assets; only the required variant is fetched). They are fetched as same-origin static GETs only after recognition is requested, never from a CDN. Image pixels go to the local Worker via `postMessage`, not a network request. OCR text stays inside the worker; only category/geometry returns to the editor. Model caching through IndexedDB is disabled. The older packaged Chinese model emits known warnings about obsolete optional parameters during initialization; these do not prevent recognition and are explicitly accounted for in browser tests.
+
+OCR uses white-backed input at up to a 2400 px long edge and scales boxes back to source coordinates, with outward padding. Matches spanning several OCR words cover the complete word bounds. Recognition preserves manual edits made while it runs. It is cancellable and has a 90-second timeout; failures, unavailable models, or offline use leave manual editing and export available. Cancelling, replacing the image, or unmounting terminates the owned OCR worker and its nested Tesseract worker. OCR is assistance, not a guarantee: blur, small text, unusual phone formats, and OCR errors can cause missed or false matches.
+
+Export rasterizes enabled masks into a **fresh Canvas at original dimensions**, encodes PNG or JPG, and removes optional output container metadata. PNG keeps only IHDR/PLTE/tRNS/IDAT/IEND chunks; JPG drops application headers and comments, and both formats discard trailing bytes. Source EXIF, PNG text, thumbnails, original image bytes, OCR text, and editor geometry are never embedded. PNG retains transparency outside masks; JPG fills it white. Reopening the image cannot remove the masks as layers. All mask/format edits invalidate the old download; a final decoded-image preview helps users check the actual result.
+
+Tests use a real native Canvas in Vitest for pixel coverage, clipping, pixelation, alpha, encoder round trips, and metadata stripping. Chromium tests also reimport exported files, exercise real OCR/WASM and graceful degradation, and audit all requests (including nested worker requests) for same-origin GETs without user data.
+
 ## Architecture and extension points
 
 - `src/lib/exif.ts`: bounded EXIF parsing, decoder normalization, and orientation transforms.
@@ -56,7 +70,8 @@ Import and encoding run one page at a time. A document is limited to 50 pages an
 - `src/workers/png.worker.ts`: PNG lossless optimization and RGB quantization.
 - `src/features/compress/`: shared compression UI for all three entry routes.
 - `src/features/pdf/`: independently lazy-loaded PDF UI, immutable page edits, shared preview/export rasterizer, and on-demand PDF assembly.
-- `src/features/redact/RedactPage.tsx`: independently lazy-loaded slot for the upcoming redaction tool.
+- `src/features/redact/`: lazy-loaded redaction editor, immutable geometry, extensible sensitive-text matchers, owned OCR workers, pixel rasterizer, and metadata allowlist.
+- `scripts/ocr-assets.mjs`: reproducible same-origin OCR asset preparation from locked npm dependencies.
 - `src/routes.ts`: base-aware route registry.
 
 Object URLs are revoked after use and on unmount; decoded bitmaps, temporary canvases, and Workers are released. Files and settings are not persisted. Static application code is fetched from the site; imported images, filenames, and pixel data are not sent over the network.
