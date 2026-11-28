@@ -142,6 +142,123 @@ test('manual draw, move, resize, coordinates, toggles and deletion work before l
   expect(requests.filter((url) => /\/ocr\/|ocr\.worker|\/assets\/ocr-/.test(url))).toEqual([])
 })
 
+for (const corner of ['nw', 'ne', 'sw', 'se']) {
+  for (const axis of ['horizontal', 'vertical']) {
+    test(`${corner} off-center ${axis} resize preserves perpendicular coverage and exported edge pixels`, async ({ page }, testInfo) => {
+      await page.goto('/filefit/privacy-redact/')
+      await expect(page).toHaveTitle(/FileFit/)
+      const input = Buffer.from(await page.evaluate(async () => {
+        const canvas = document.createElement('canvas')
+        Object.assign(canvas, { width: 1000, height: 600 })
+        const context = canvas.getContext('2d')!
+        context.fillStyle = '#d00090'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        const blob = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), 'image/png'))
+        return Array.from(new Uint8Array(await blob.arrayBuffer()))
+      }))
+      const original = { x: 100, y: 100, width: 200, height: 100 }
+      await importScreenshot(page, input)
+      await page.getByRole('button', { name: '添加遮挡框', exact: true }).click()
+      await setRect(page, original)
+      const before = await exportImage(page, testInfo)
+      expect((await decode(page, input, 150, 197)).pixel).toEqual([208, 0, 144, 255])
+      expect((await decode(page, before.bytes, 150, 197)).pixel).toEqual([32, 41, 57, 255])
+
+      // Click inside the handle, toward the rectangle's interior rather than
+      // on the true image-space corner. The untouched axis must not snap here.
+      // Downloading scrolls the page down; restore it so invalidating the
+      // result cannot clamp scrollY and move the canvas during this gesture.
+      await page.evaluate(() => window.scrollTo(0, 0))
+      const handle = page.locator(`.redact-handle.${corner}`)
+      await handle.scrollIntoViewIfNeeded()
+      const bounds = (await handle.boundingBox())!
+      const start = {
+        x: bounds.x + bounds.width * (corner.includes('w') ? .75 : .25),
+        y: bounds.y + bounds.height * (corner.includes('n') ? .75 : .25),
+      }
+      const dx = axis === 'horizontal' ? (corner.includes('w') ? -30 : 30) : 0
+      const dy = axis === 'vertical' ? (corner.includes('n') ? -30 : 30) : 0
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      await page.mouse.move(start.x + dx, start.y + dy, { steps: 5 })
+      await page.mouse.up()
+      await expect(page.getByRole('link', { name: '下载已遮挡图片' })).toHaveCount(0)
+      const [x, y, width, height] = await Promise.all(['左侧', '顶部', '宽度', '高度'].map(async (name) =>
+        Number(await page.getByRole('spinbutton', { name, exact: true }).inputValue())))
+      if (axis === 'horizontal') {
+        expect.soft({ y, height }).toEqual({ y: original.y, height: original.height })
+        expect(width).toBeGreaterThan(original.width)
+        expect(corner.includes('w') ? x + width : x).toBe(corner.includes('w') ? 300 : 100)
+      } else {
+        expect.soft({ x, width }).toEqual({ x: original.x, width: original.width })
+        expect(height).toBeGreaterThan(original.height)
+        expect(corner.includes('n') ? y + height : y).toBe(corner.includes('n') ? 200 : 100)
+      }
+
+      const output = await exportImage(page, testInfo)
+      const sample = await decode(page, output.bytes, 150, 197)
+      expect([sample.width, sample.height]).toEqual([1000, 600])
+      expect.soft(sample.pixel).toEqual([32, 41, 57, 255])
+      expect(sample.outside).toEqual([208, 0, 144, 255])
+      // Decode the downloaded PNG, checking every pixel along all four
+      // original edges, not just the overlay or one interior sample.
+      const exposedEdges = await page.evaluate(async ({ bytes, rect }) => {
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]))
+        const canvas = document.createElement('canvas')
+        Object.assign(canvas, { width: bitmap.width, height: bitmap.height })
+        const context = canvas.getContext('2d')!
+        context.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        const { data } = context.getImageData(rect.x, rect.y, rect.width, rect.height)
+        const exposed: { x: number; y: number; color: number[] }[] = []
+        for (let y = 0; y < rect.height; y++) {
+          for (let x = 0; x < rect.width; x++) {
+            if (x !== 0 && x !== rect.width - 1 && y !== 0 && y !== rect.height - 1) continue
+            const color = Array.from(data.slice((y * rect.width + x) * 4, (y * rect.width + x) * 4 + 4))
+            if (color.some((value, i) => value !== [32, 41, 57, 255][i])) exposed.push({ x: rect.x + x, y: rect.y + y, color })
+          }
+        }
+        return { count: exposed.length, sample: exposed.slice(0, 4) }
+      }, { bytes: Array.from(output.bytes), rect: original })
+      expect(exposedEdges).toEqual({ count: 0, sample: [] })
+      if (corner === 'se' && axis === 'horizontal') {
+        await testInfo.attach('off-center-resize-coverage', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+      }
+    })
+  }
+}
+
+test('cancelling an off-center resize restores the original coverage and allows the next gesture', async ({ page }) => {
+  await page.goto('/filefit/privacy-redact/')
+  await importScreenshot(page, await screenshotFixture(page))
+  await page.getByRole('button', { name: '添加遮挡框', exact: true }).click()
+  await setRect(page, { x: 100, y: 100, width: 200, height: 100 })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  const handle = (await page.locator('.redact-handle.se').boundingBox())!
+  const start = { x: handle.x + handle.width / 4, y: handle.y + handle.height / 4 }
+  const drag = async () => {
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 30, start.y, { steps: 5 })
+  }
+  await drag()
+  expect(Number(await page.getByRole('spinbutton', { name: '宽度', exact: true }).inputValue())).toBeGreaterThan(200)
+  const stage = page.getByRole('group', { name: '截图遮挡画布' })
+  // Chromium's mouse uses pointer 1; deliver the cancellation while its real
+  // pointer capture is active, then release the physical mouse button.
+  await stage.dispatchEvent('pointercancel', { pointerId: 1 })
+  await page.mouse.up()
+  for (const [name, value] of [['左侧', 100], ['顶部', 100], ['宽度', 200], ['高度', 100]] as const) {
+    await expect(page.getByRole('spinbutton', { name, exact: true })).toHaveValue(String(value))
+  }
+  expect(await stage.evaluate((element) => element.hasPointerCapture(1))).toBe(false)
+  await drag()
+  await page.mouse.up()
+  expect(Number(await page.getByRole('spinbutton', { name: '宽度', exact: true }).inputValue())).toBeGreaterThan(200)
+  await expect(page.getByRole('spinbutton', { name: '顶部', exact: true })).toHaveValue('100')
+  await expect(page.getByRole('spinbutton', { name: '高度', exact: true })).toHaveValue('100')
+})
+
 test('PNG text and JPG EXIF metadata disappear and downloaded masks remain flattened when reopened', async ({ page }, testInfo) => {
   await page.goto('/filefit/privacy-redact/')
   for (const format of ['image/png', 'image/jpeg']) {

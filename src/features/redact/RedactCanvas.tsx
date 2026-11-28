@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { clipRect, moveRect, regionLabel } from './model'
-import type { Rect, Region, RedactionStyle } from './model'
+import { clipRect, moveRect, regionLabel, resizeRect } from './model'
+import type { Point, Rect, Region, RedactionStyle } from './model'
 import { drawRedacted } from './render'
 
-type Point = { x: number; y: number }
 type Gesture = { pointer: number; start: Point; original: Region; mode: 'draw' | 'move' | 'resize'; corner?: string }
 
 export default function RedactCanvas({ source, regions, selected, drawing, style, onSelect, onChange, onDrawn }: {
@@ -64,13 +63,7 @@ export default function RedactCanvas({ source, regions, selected, drawing, style
     let rect: Rect
     if (mode === 'draw') rect = clipRect({ ...start, width: current.x - start.x, height: current.y - start.y }, source.width, source.height)
     else if (mode === 'move') rect = moveRect(original, Math.round(current.x - start.x), Math.round(current.y - start.y), source.width, source.height)
-    else {
-      const left = corner?.includes('w') ? current.x : original.x
-      const right = corner?.includes('e') ? current.x : original.x + original.width
-      const top = corner?.includes('n') ? current.y : original.y
-      const bottom = corner?.includes('s') ? current.y : original.y + original.height
-      rect = clipRect({ x: left, y: top, width: right - left, height: bottom - top }, source.width, source.height)
-    }
+    else rect = resizeRect(original, corner, start, current, source.width, source.height)
     onChange(regions.map((region) => region.id === original.id ? { ...region, ...rect } : region))
   }
   const finish = (event: PointerEvent, cancelled = false) => {

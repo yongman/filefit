@@ -1,4 +1,5 @@
 export interface Rect { x: number; y: number; width: number; height: number }
+export type Point = Pick<Rect, 'x' | 'y'>
 export type RedactionStyle = 'solid' | 'pixelate'
 export type CandidateKind = 'phone' | 'email'
 export interface Region extends Rect {
@@ -26,6 +27,17 @@ export function moveRect(rect: Rect, dx: number, dy: number, width: number, heig
     x: Math.max(0, Math.min(width - rect.width, rect.x + dx)),
     y: Math.max(0, Math.min(height - rect.height, rect.y + dy)),
   }, width, height)
+}
+
+export function resizeRect(rect: Rect, corner: string | undefined, start: Point, current: Point, width: number, height: number): Rect {
+  // Preserve the grab offset: move the original corner by the pointer delta.
+  const dx = current.x - start.x
+  const dy = current.y - start.y
+  const left = rect.x + (corner?.includes('w') ? dx : 0)
+  const right = rect.x + rect.width + (corner?.includes('e') ? dx : 0)
+  const top = rect.y + (corner?.includes('n') ? dy : 0)
+  const bottom = rect.y + rect.height + (corner?.includes('s') ? dy : 0)
+  return clipRect({ x: left, y: top, width: right - left, height: bottom - top }, width, height)
 }
 
 export const regionLabel = (kind: Region['kind']) => ({ manual: '手动遮挡', phone: '疑似手机号', email: '疑似邮箱' })[kind]
